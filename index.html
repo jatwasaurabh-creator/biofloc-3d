@@ -1,0 +1,1212 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Biofloc Fish Farming Model</title>
+    <!-- Tailwind CSS for modern responsive UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome for crisp UI icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Three.js and OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            touch-action: none; /* Prevents default mobile scroll while orbiting */
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom scrollbar for mobile drawers */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Glassmorphism HUD */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(239, 68, 68, 0.4); }
+            50% { border-color: rgba(239, 68, 68, 1); }
+        }
+        .warning-pulse {
+            animation: pulse-border 1.2s infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top Header Bar -->
+    <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between pointer-events-none">
+        <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 pointer-events-auto shadow-lg">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-400 to-blue-600 flex items-center justify-center shadow-inner">
+                <i class="fa-solid fa-fish-fins text-white text-sm"></i>
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-bold leading-tight text-white">Biofloc 3D Model</h1>
+                <p class="text-[10px] sm:text-xs text-teal-300 font-medium">Interactive Project Demo</p>
+            </div>
+        </div>
+
+        <!-- Quick Top Actions (Language & Reset Camera) -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-lang" onclick="toggleLanguage()" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition rounded-xl px-3 py-2 text-xs font-semibold text-teal-300 flex items-center gap-1.5 shadow-lg">
+                <i class="fa-solid fa-language text-sm"></i>
+                <span id="lang-label">Hinglish</span>
+            </button>
+            <button onclick="resetCamera()" title="Reset Camera" class="glass-panel hover:bg-slate-800/90 active:scale-95 transition rounded-xl p-2.5 text-slate-200 shadow-lg">
+                <i class="fa-solid fa-rotate-right text-sm"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Live Alert Toast (Replaces alert()) -->
+    <div id="toast-msg" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-full px-4 py-2 text-xs sm:text-sm font-medium text-teal-200 shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 flex items-center gap-2 whitespace-nowrap">
+        <i class="fa-solid fa-circle-info text-teal-400"></i>
+        <span id="toast-text">Action completed</span>
+    </div>
+
+    <!-- Component Info Card (Shows when a component is selected) -->
+    <div id="info-card" class="fixed top-20 left-3 right-3 sm:left-auto sm:right-4 sm:w-80 z-20 glass-panel rounded-2xl p-4 shadow-2xl hidden transition-all duration-300">
+        <div class="flex items-start justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+                <span id="info-icon" class="w-7 h-7 rounded-lg bg-teal-500/20 text-teal-300 flex items-center justify-center text-xs">
+                    <i class="fa-solid fa-water"></i>
+                </span>
+                <h2 id="info-title" class="text-sm font-bold text-white">Component Title</h2>
+            </div>
+            <button onclick="closeInfoCard()" class="text-slate-400 hover:text-white p-1">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <p id="info-desc" class="text-xs text-slate-300 leading-relaxed mb-3"></p>
+        <div id="info-badge" class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/20">
+            <i class="fa-solid fa-lightbulb text-amber-300"></i>
+            <span id="info-tip">Key Fact</span>
+        </div>
+    </div>
+
+    <!-- Bottom Interactive HUD & Collapsible Control Panel -->
+    <div class="fixed bottom-3 left-3 right-3 z-20 flex flex-col gap-2 pointer-events-none">
+
+        <!-- Component Selector Pills (Horizontal Scroll on Mobile) -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pointer-events-auto">
+            <button onclick="focusComponent('tank')" class="comp-btn glass-panel hover:bg-teal-600/40 active:scale-95 transition rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
+                <i class="fa-solid fa-circle-dot text-blue-400"></i> Tarpaulin Tank
+            </button>
+            <button onclick="focusComponent('blower')" class="comp-btn glass-panel hover:bg-teal-600/40 active:scale-95 transition rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
+                <i class="fa-solid fa-wind text-cyan-400"></i> Air Blower
+            </button>
+            <button onclick="focusComponent('biofloc')" class="comp-btn glass-panel hover:bg-teal-600/40 active:scale-95 transition rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
+                <i class="fa-solid fa-bacteria text-emerald-400"></i> Biofloc Microbes
+            </button>
+            <button onclick="focusComponent('fish')" class="comp-btn glass-panel hover:bg-teal-600/40 active:scale-95 transition rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
+                <i class="fa-solid fa-fish text-amber-400"></i> Fish Stock
+            </button>
+            <button onclick="focusComponent('drain')" class="comp-btn glass-panel hover:bg-teal-600/40 active:scale-95 transition rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
+                <i class="fa-solid fa-faucet-drip text-rose-400"></i> Central Drain
+            </button>
+            <button onclick="focusComponent('imhoff')" class="comp-btn glass-panel hover:bg-teal-600/40 active:scale-95 transition rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap flex items-center gap-1.5">
+                <i class="fa-solid fa-flask text-purple-400"></i> Imhoff Cone
+            </button>
+        </div>
+
+        <!-- Collapsible Main Control & Telemetry Drawer -->
+        <div class="glass-panel rounded-2xl shadow-2xl pointer-events-auto overflow-hidden transition-all duration-300">
+            <!-- Drawer Header / Toggle Bar -->
+            <div onclick="toggleDrawer()" class="px-4 py-2.5 flex items-center justify-between cursor-pointer hover:bg-slate-800/40">
+                <div class="flex items-center gap-3">
+                    <span class="flex items-center gap-1.5 text-xs font-semibold text-white">
+                        <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        Live System Controls & Telemetry
+                    </span>
+                    <span id="do-warning-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/40">
+                        LOW OXYGEN!
+                    </span>
+                </div>
+                <button class="text-slate-300 text-xs flex items-center gap-1">
+                    <span id="drawer-toggle-text" class="hidden sm:inline">Hide</span>
+                    <i id="drawer-chevron" class="fa-solid fa-chevron-down transition-transform duration-300"></i>
+                </button>
+            </div>
+
+            <!-- Drawer Body -->
+            <div id="drawer-body" class="px-3.5 pb-3.5 pt-1 border-t border-slate-700/50 space-y-3">
+                <!-- Live Water Parameters Grid -->
+                <div class="grid grid-cols-5 gap-1.5 sm:gap-2 text-center">
+                    <div id="card-do" class="bg-slate-800/70 rounded-xl p-1.5 sm:p-2 border border-slate-700/50 transition-colors">
+                        <div class="text-[9px] sm:text-[10px] text-slate-400 uppercase font-semibold">DO (O₂)</div>
+                        <div id="val-do" class="text-xs sm:text-sm font-bold text-cyan-300">6.5</div>
+                        <div class="text-[9px] text-slate-500">mg/L</div>
+                    </div>
+                    <div class="bg-slate-800/70 rounded-xl p-1.5 sm:p-2 border border-slate-700/50">
+                        <div class="text-[9px] sm:text-[10px] text-slate-400 uppercase font-semibold">pH</div>
+                        <div id="val-ph" class="text-xs sm:text-sm font-bold text-emerald-300">7.2</div>
+                        <div class="text-[9px] text-slate-500">Optimal</div>
+                    </div>
+                    <div id="card-nh3" class="bg-slate-800/70 rounded-xl p-1.5 sm:p-2 border border-slate-700/50 transition-colors">
+                        <div class="text-[9px] sm:text-[10px] text-slate-400 uppercase font-semibold">NH₃</div>
+                        <div id="val-nh3" class="text-xs sm:text-sm font-bold text-teal-300">0.02</div>
+                        <div class="text-[9px] text-slate-500">ppm</div>
+                    </div>
+                    <div class="bg-slate-800/70 rounded-xl p-1.5 sm:p-2 border border-slate-700/50">
+                        <div class="text-[9px] sm:text-[10px] text-slate-400 uppercase font-semibold">Floc</div>
+                        <div id="val-floc" class="text-xs sm:text-sm font-bold text-amber-300">25</div>
+                        <div class="text-[9px] text-slate-500">ml/L</div>
+                    </div>
+                    <div class="bg-slate-800/70 rounded-xl p-1.5 sm:p-2 border border-slate-700/50">
+                        <div class="text-[9px] sm:text-[10px] text-slate-400 uppercase font-semibold">Temp</div>
+                        <div id="val-temp" class="text-xs sm:text-sm font-bold text-orange-300">28°C</div>
+                        <div class="text-[9px] text-slate-500">Ideal</div>
+                    </div>
+                </div>
+
+                <!-- Interactive Action Buttons -->
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <!-- Air Blower Toggle -->
+                    <button id="btn-blower" onclick="toggleBlower()" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-md">
+                        <i class="fa-solid fa-fan fa-spin" id="icon-blower"></i>
+                        <span id="txt-blower">Blower: ON</span>
+                    </button>
+
+                    <!-- Add Feed & Molasses -->
+                    <button onclick="addFeedAndMolasses()" class="bg-amber-600 hover:bg-amber-500 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-md">
+                        <i class="fa-solid fa-seedling"></i>
+                        <span>Feed + C:N</span>
+                    </button>
+
+                    <!-- Drain Sludge -->
+                    <button id="btn-sludge" onclick="triggerSludgeDrain()" class="bg-rose-600 hover:bg-rose-500 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-md">
+                        <i class="fa-solid fa-droplet-slash"></i>
+                        <span>Drain Sludge</span>
+                    </button>
+
+                    <!-- Tank X-Ray Mode -->
+                    <button id="btn-xray" onclick="toggleXRay()" class="bg-blue-600 hover:bg-blue-500 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-md">
+                        <i class="fa-solid fa-eye"></i>
+                        <span id="txt-xray">X-Ray: OFF</span>
+                    </button>
+
+                    <!-- Auto-Rotate -->
+                    <button id="btn-rotate" onclick="toggleAutoRotate()" class="col-span-2 sm:col-span-1 bg-slate-700 hover:bg-slate-600 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 shadow-md">
+                        <i class="fa-solid fa-arrows-spin"></i>
+                        <span id="txt-rotate">Auto-Rotate</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. GLOBAL STATE & SIMULATION PARAMETERS
+        // ==========================================
+        let scene, camera, renderer, controls;
+        let clock = new THREE.Clock();
+
+        // System States
+        const state = {
+            blowerOn: true,
+            xrayMode: false,
+            autoRotate: false,
+            drainingSludge: false,
+            feedingActive: false,
+            language: 'hinglish', // 'english' or 'hinglish'
+            drawerOpen: true,
+            activeComponent: null,
+            // Water Parameters
+            doLevel: 6.5,       // mg/L
+            phLevel: 7.2,
+            ammonia: 0.02,      // ppm
+            flocVolume: 25,     // ml/L
+            temp: 28.0
+        };
+
+        // 3D Object References for Animation
+        let tankWallMat, waterSurfaceMesh, waterSurfaceBaseY;
+        let blowerGroup, valveHandle, imhoffFlocMesh;
+        let fishes = [];
+        let bubbles = [];
+        let bioflocPoints;
+        let feedPellets = [];
+        let sludgeParticles = [];
+
+        // Smooth Camera Transition State
+        let cameraTransition = {
+            active: false,
+            targetPos: new THREE.Vector3(),
+            targetLookAt: new THREE.Vector3()
+        };
+
+        // ==========================================
+        // 2. BILINGUAL COMPONENT DATA (ENG / HINGLISH)
+        // ==========================================
+        const componentData = {
+            tank: {
+                icon: 'fa-circle-dot',
+                camPos: new THREE.Vector3(6.8, 4.2, 6.8),
+                lookAt: new THREE.Vector3(0, 1.2, 0),
+                english: {
+                    title: 'Circular Tarpaulin Tank',
+                    desc: 'A heavy-duty 650 GSM PVC tarpaulin tank supported by a galvanized iron wire-mesh cage. The circular shape ensures smooth water circulation with zero dead zones.',
+                    tip: 'Low-cost setup compared to concrete ponds.'
+                },
+                hinglish: {
+                    title: 'Circular Tarpaulin Tank',
+                    desc: 'Yeh 650 GSM PVC tarpaulin se bana tank hai jise bahar se iron wire-mesh support deta hai. Gol (circular) shape hone se paani easily ghoomta hai aur koi dead zone nahi banta.',
+                    tip: 'Concrete pond ke mukable kaafi sasta aur portable hai.'
+                }
+            },
+            blower: {
+                icon: 'fa-wind',
+                camPos: new THREE.Vector3(6.2, 2.5, 4.2),
+                lookAt: new THREE.Vector3(3.5, 0.8, 1.0),
+                english: {
+                    title: 'Air Blower & Aeration Ring',
+                    desc: 'Provides 24/7 continuous oxygen through bottom air diffusers. High aeration keeps Dissolved Oxygen (DO) above 5 mg/L and keeps biofloc suspended in water.',
+                    tip: 'Never turn off the blower for long—fish & microbes need O₂!'
+                },
+                hinglish: {
+                    title: 'Air Blower aur Diffusers',
+                    desc: 'Yeh 24 ghante lagatar tank ke niche se hawa (oxygen) bhejta hai. Isse paani mein Dissolved Oxygen (DO) 5 mg/L se upar rehta hai aur biofloc niche baithne ki jagah tairta rehta hai.',
+                    tip: 'Blower band karke dekhein: DO turant girne lagega!'
+                }
+            },
+            biofloc: {
+                icon: 'fa-bacteria',
+                camPos: new THREE.Vector3(3.6, 2.8, 3.6),
+                lookAt: new THREE.Vector3(0, 1.1, 0),
+                english: {
+                    title: 'Biofloc Microbes (Heterotrophic Bacteria)',
+                    desc: 'Beneficial bacteria convert toxic fish waste (Ammonia) into protein-rich microbial clusters (flocs) when a carbon source like Molasses is added.',
+                    tip: 'Turns toxic waste into natural, free fish feed!'
+                },
+                hinglish: {
+                    title: 'Biofloc Microbes (Useful Bacteria)',
+                    desc: 'Jab hum paani mein Carbon (Molasses/Gud) milate hain, toh yeh bacteria machli ke toxic waste (Ammonia) ko protein-rich "Floc" mein badal dete hain, jise machliyan khud kha leti hain.',
+                    tip: 'Waste ko free protein feed mein convert karta hai!'
+                }
+            },
+            fish: {
+                icon: 'fa-fish',
+                camPos: new THREE.Vector3(3.2, 3.2, 2.8),
+                lookAt: new THREE.Vector3(0, 1.3, 0),
+                english: {
+                    title: 'High-Density Fish Stock (Tilapia/Pangasius)',
+                    desc: 'Biofloc allows high-density farming (up to 10x more fish per cubic meter than traditional ponds) because water quality is continuously purified by microbes.',
+                    tip: 'Click "Feed + C:N" to watch them feed actively!'
+                },
+                hinglish: {
+                    title: 'High-Density Fish Stock',
+                    desc: 'Biofloc technology mein kam jagah mein zyada machliyan (jaise Tilapia, Pangasius, Singhi) paali ja sakti hain kyunki microbes paani ko lagatar saaf rakhte hain.',
+                    tip: '"Feed + C:N" button dabayein aur machliyon ko khana khate dekhein!'
+                }
+            },
+            drain: {
+                icon: 'fa-faucet-drip',
+                camPos: new THREE.Vector3(-6.2, 2.2, 3.5),
+                lookAt: new THREE.Vector3(-3.6, 0.3, 0),
+                english: {
+                    title: 'Central Drainage & Sludge Outlet',
+                    desc: 'The tank floor slopes gently toward the center. Circular water currents push heavy settled sludge to the center, which is easily flushed out via the external ball valve.',
+                    tip: 'Click "Drain Sludge" to open the valve and flush waste.'
+                },
+                hinglish: {
+                    title: 'Central Drainage aur Sludge Outlet',
+                    desc: 'Tank ka farsh beech ki taraf dhalan (sloped) hota hai. Paani ghoomne se bhari gandagi beech mein jama ho jati hai, jise bahar lage valve ko khol kar aasani se nikal diya jata hai.',
+                    tip: '"Drain Sludge" button dabakar sludge bahar nikalte hue dekhein!'
+                }
+            },
+            imhoff: {
+                icon: 'fa-flask',
+                camPos: new THREE.Vector3(5.5, 2.0, -3.5),
+                lookAt: new THREE.Vector3(3.5, 0.9, -1.8),
+                english: {
+                    title: 'Imhoff Cone (Floc Testing)',
+                    desc: 'Used daily by farmers to measure Biofloc density. 1 liter of tank water is left for 20 minutes; settled floc volume should ideally be between 15–35 ml/L.',
+                    tip: 'Ideal Floc Volume for Tilapia: 20–30 ml/L.'
+                },
+                hinglish: {
+                    title: 'Imhoff Cone (Floc Testing)',
+                    desc: 'Is cone mein tank ka 1 liter paani bhar kar 20 minute rakha jata hai. Niche jama hue floc ka level check karke pata chalta hai ki paani mein bacteria sahi matra (15-35 ml/L) mein hain ya nahi.',
+                    tip: 'Ideal Floc Volume: 20 se 30 ml/L ke beech.'
+                }
+            }
+        };
+
+        // ==========================================
+        // 3. INITIALIZE 3D SCENE
+        // ==========================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene with sleek dark exhibition background
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a);
+            scene.fog = new THREE.FogExp2(0x0f172a, 0.025);
+
+            // Perspective Camera
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(7.5, 5.2, 7.8);
+
+            // WebGL Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls for smooth mouse & touch navigation
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.04; // Prevent going underground
+            controls.minDistance = 3.2;
+            controls.maxDistance = 18;
+            controls.target.set(0, 1.1, 0);
+
+            // Stop automatic camera transition if user interacts manually
+            controls.addEventListener('start', () => {
+                cameraTransition.active = false;
+            });
+
+            // Lighting Setup
+            setupLights();
+
+            // Build All 3D Components
+            buildEnvironment();
+            buildBioflocTank();
+            buildWaterAndBiofloc();
+            buildFishes();
+            buildAerationSystem();
+            buildCentralDrainage();
+            buildImhoffCone();
+            buildFeedAndSludgePools();
+
+            // Window Resize Handler
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function setupLights() {
+            const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.65);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+            dirLight.position.set(8, 14, 6);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 1;
+            dirLight.shadow.camera.far = 30;
+            const d = 8;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            // Soft cyan rim light to highlight water & glass
+            const rimLight = new THREE.PointLight(0x38bdf8, 0.7, 18);
+            rimLight.position.set(-6, 5, -5);
+            scene.add(rimLight);
+        }
+
+        // ==========================================
+        // 4. BUILD 3D COMPONENTS
+        // ==========================================
+        function buildEnvironment() {
+            // Exhibition Floor
+            const floorGeo = new THREE.CircleGeometry(18, 64);
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.85,
+                metalness: 0.1
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Subtle Grid Helper
+            const grid = new THREE.GridHelper(24, 24, 0x334155, 0x1e293b);
+            grid.position.y = 0.01;
+            scene.add(grid);
+
+            // Raised Concrete Pad under the tank & equipment
+            const padGeo = new THREE.CylinderGeometry(5.2, 5.4, 0.16, 48);
+            const padMat = new THREE.MeshStandardMaterial({
+                color: 0x475569,
+                roughness: 0.9
+            });
+            const pad = new THREE.Mesh(padGeo, padMat);
+            pad.position.y = 0.08;
+            pad.receiveShadow = true;
+            scene.add(pad);
+        }
+
+        function buildBioflocTank() {
+            const tankGroup = new THREE.Group();
+            tankGroup.position.y = 0.16; // Sits on concrete pad
+
+            // Sloped Tank Floor (Cone inverted slightly)
+            const floorGeo = new THREE.CylinderGeometry(2.78, 2.78, 0.12, 48);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.7 });
+            const tankFloor = new THREE.Mesh(floorGeo, floorMat);
+            tankFloor.position.y = 0.06;
+            tankFloor.receiveShadow = true;
+            tankGroup.add(tankFloor);
+
+            // Outer Blue/Slate Tarpaulin Cylindrical Wall (Open Ended)
+            const wallGeo = new THREE.CylinderGeometry(2.8, 2.8, 2.3, 48, 1, true);
+            tankWallMat = new THREE.MeshStandardMaterial({
+                color: 0x1d4ed8, // Rich tarpaulin blue
+                roughness: 0.45,
+                metalness: 0.1,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.95
+            });
+            const tankWall = new THREE.Mesh(wallGeo, tankWallMat);
+            tankWall.position.y = 1.15;
+            tankWall.castShadow = true;
+            tankGroup.add(tankWall);
+
+            // Sturdy Top Rim (Torus)
+            const rimGeo = new THREE.TorusGeometry(2.8, 0.065, 12, 64);
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.4 });
+            const topRim = new THREE.Mesh(rimGeo, rimMat);
+            topRim.rotation.x = Math.PI / 2;
+            topRim.position.y = 2.3;
+            tankGroup.add(topRim);
+
+            // Metallic Wire-Mesh Cage (Horizontal Rings + Vertical Support Rods)
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 });
+
+            // 5 Horizontal Wire Rings
+            for (let i = 0; i < 5; i++) {
+                const ringGeo = new THREE.TorusGeometry(2.84, 0.02, 8, 64);
+                const ring = new THREE.Mesh(ringGeo, metalMat);
+                ring.rotation.x = Math.PI / 2;
+                ring.position.y = 0.25 + i * 0.48;
+                tankGroup.add(ring);
+            }
+
+            // 16 Vertical Support Rods
+            const rodGeo = new THREE.CylinderGeometry(0.028, 0.028, 2.35, 8);
+            for (let i = 0; i < 16; i++) {
+                const angle = (i / 16) * Math.PI * 2;
+                const rod = new THREE.Mesh(rodGeo, metalMat);
+                rod.position.set(Math.cos(angle) * 2.86, 1.17, Math.sin(angle) * 2.86);
+                rod.castShadow = true;
+                tankGroup.add(rod);
+            }
+
+            scene.add(tankGroup);
+        }
+
+        function buildWaterAndBiofloc() {
+            // Translucent Greenish-Teal Water Volume
+            const waterGeo = new THREE.CylinderGeometry(2.73, 2.73, 1.95, 48);
+            const waterMat = new THREE.MeshPhysicalMaterial({
+                color: 0x0d9488, // Biofloc greenish-teal
+                transparent: true,
+                opacity: 0.38,
+                roughness: 0.15,
+                metalness: 0.05,
+                depthWrite: false
+            });
+            const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.position.y = 0.16 + 0.12 + 0.975;
+            scene.add(waterMesh);
+
+            // Animated Water Surface Disc (for gentle ripples)
+            const surfaceGeo = new THREE.CircleGeometry(2.73, 48, 0, Math.PI * 2);
+            // Subdivide manually using Plane or Ring? CircleGeometry has vertices around perimeter + center.
+            // Let's use a PlaneGeometry masked or Cylinder top, or better: RingGeometry with multiple rings for ripples!
+            const rippleGeo = new THREE.RingGeometry(0.01, 2.73, 40, 12);
+            rippleGeo.rotateX(-Math.PI / 2);
+            const rippleMat = new THREE.MeshStandardMaterial({
+                color: 0x14b8a6,
+                transparent: true,
+                opacity: 0.52,
+                roughness: 0.2,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+            waterSurfaceMesh = new THREE.Mesh(rippleGeo, rippleMat);
+            waterSurfaceBaseY = 0.16 + 0.12 + 1.95;
+            waterSurfaceMesh.position.y = waterSurfaceBaseY;
+            scene.add(waterSurfaceMesh);
+
+            // Floating Biofloc Microbial Particles (380 particles)
+            const flocCount = 380;
+            const flocPositions = new Float32Array(flocCount * 3);
+            const flocColors = new Float32Array(flocCount * 3);
+            const c1 = new THREE.Color(0x84cc16); // greenish
+            const c2 = new THREE.Color(0xb45309); // brownish floc
+
+            for (let i = 0; i < flocCount; i++) {
+                const r = Math.sqrt(Math.random()) * 2.55;
+                const theta = Math.random() * Math.PI * 2;
+                const y = 0.35 + Math.random() * 1.75;
+
+                flocPositions[i * 3] = Math.cos(theta) * r;
+                flocPositions[i * 3 + 1] = y;
+                flocPositions[i * 3 + 2] = Math.sin(theta) * r;
+
+                const mix = Math.random() > 0.45 ? c2 : c1;
+                flocColors[i * 3] = mix.r;
+                flocColors[i * 3 + 1] = mix.g;
+                flocColors[i * 3 + 2] = mix.b;
+            }
+
+            const flocGeo = new THREE.BufferGeometry();
+            flocGeo.setAttribute('position', new THREE.BufferAttribute(flocPositions, 3));
+            flocGeo.setAttribute('color', new THREE.BufferAttribute(flocColors, 3));
+
+            const flocMat = new THREE.PointsMaterial({
+                size: 0.055,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            bioflocPoints = new THREE.Points(flocGeo, flocMat);
+            scene.add(bioflocPoints);
+        }
+
+        function buildFishes() {
+            const fishCount = 14;
+            const bodyColors = [0xf59e0b, 0x94a3b8, 0xfb923c, 0xcbd5e1]; // Tilapia/Pangasius tones
+
+            for (let i = 0; i < fishCount; i++) {
+                const fishGroup = new THREE.Group();
+                const color = bodyColors[i % bodyColors.length];
+                const fishMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.35, metalness: 0.2 });
+
+                // Fish Body (scaled sphere)
+                const bodyGeo = new THREE.SphereGeometry(0.11, 12, 10);
+                bodyGeo.scale(1.8, 0.85, 0.55);
+                const body = new THREE.Mesh(bodyGeo, fishMat);
+                fishGroup.add(body);
+
+                // Tail Fin (separate group for swimming animation)
+                const tailGroup = new THREE.Group();
+                tailGroup.position.x = -0.18;
+                const tailGeo = new THREE.ConeGeometry(0.08, 0.16, 4);
+                tailGeo.rotateZ(-Math.PI / 2);
+                tailGeo.scale(1, 1, 0.3);
+                const tail = new THREE.Mesh(tailGeo, fishMat);
+                tail.position.x = -0.06;
+                tailGroup.add(tail);
+                fishGroup.add(tailGroup);
+
+                // Dorsal Fin
+                const finGeo = new THREE.ConeGeometry(0.04, 0.1, 3);
+                finGeo.rotateZ(0.3);
+                const dorsal = new THREE.Mesh(finGeo, fishMat);
+                dorsal.position.set(0, 0.1, 0);
+                fishGroup.add(dorsal);
+
+                // Random orbital swimming parameters
+                const radius = 0.7 + Math.random() * 1.65;
+                const baseY = 0.65 + Math.random() * 1.25;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 0.35 + Math.random() * 0.35;
+
+                scene.add(fishGroup);
+                fishes.push({
+                    group: fishGroup,
+                    tail: tailGroup,
+                    radius,
+                    baseY,
+                    angle,
+                    speed,
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function buildAerationSystem() {
+            // 1. External Air Blower Stand
+            const standGeo = new THREE.BoxGeometry(0.9, 0.5, 0.7);
+            const standMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+            const stand = new THREE.Mesh(standGeo, standMat);
+            stand.position.set(3.8, 0.16 + 0.25, 1.1);
+            stand.castShadow = true;
+            scene.add(stand);
+
+            // 2. Electric Air Blower Unit
+            blowerGroup = new THREE.Group();
+            blowerGroup.position.set(3.8, 0.16 + 0.5, 1.1);
+
+            const motorGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.45, 16);
+            motorGeo.rotateZ(Math.PI / 2);
+            const motorMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.5, roughness: 0.3 });
+            const motor = new THREE.Mesh(motorGeo, motorMat);
+            motor.position.y = 0.24;
+            motor.castShadow = true;
+            blowerGroup.add(motor);
+
+            const fanHousingGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.14, 16);
+            fanHousingGeo.rotateZ(Math.PI / 2);
+            const fanHousing = new THREE.Mesh(fanHousingGeo, new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.6 }));
+            fanHousing.position.set(-0.24, 0.24, 0);
+            blowerGroup.add(fanHousing);
+
+            scene.add(blowerGroup);
+
+            // 3. PVC Air Distribution Pipe (from Blower -> over Tank Rim -> down to Aeration Ring)
+            const pipePoints = [
+                new THREE.Vector3(3.56, 0.9, 1.1),
+                new THREE.Vector3(3.2, 0.9, 0.9),
+                new THREE.Vector3(3.0, 2.55, 0.85),
+                new THREE.Vector3(2.62, 2.55, 0.75),
+                new THREE.Vector3(2.58, 0.35, 0.72),
+                new THREE.Vector3(1.75, 0.35, 0.48)
+            ];
+            const pipeCurve = new THREE.CatmullRomCurve3(pipePoints, false, 'catmullrom', 0.15);
+            const pipeGeo = new THREE.TubeGeometry(pipeCurve, 40, 0.045, 8, false);
+            const pvcMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 });
+            const airPipe = new THREE.Mesh(pipeGeo, pvcMat);
+            scene.add(airPipe);
+
+            // 4. Bottom Aeration Ring & Air Stones
+            const aeroRingGeo = new THREE.TorusGeometry(1.75, 0.04, 8, 40);
+            const aeroRingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+            const aeroRing = new THREE.Mesh(aeroRingGeo, aeroRingMat);
+            aeroRing.rotation.x = Math.PI / 2;
+            aeroRing.position.y = 0.35;
+            scene.add(aeroRing);
+
+            // 5. Rising 3D Air Bubbles Pool (100 bubbles)
+            const bubbleGeo = new THREE.SphereGeometry(0.038, 8, 8);
+            const bubbleMat = new THREE.MeshStandardMaterial({
+                color: 0xe0f2fe,
+                transparent: true,
+                opacity: 0.75,
+                roughness: 0.1
+            });
+
+            for (let i = 0; i < 100; i++) {
+                const b = new THREE.Mesh(bubbleGeo, bubbleMat);
+                const angle = Math.random() * Math.PI * 2;
+                const r = 1.75 + (Math.random() - 0.5) * 0.25;
+                b.position.set(
+                    Math.cos(angle) * r,
+                    0.38 + Math.random() * 1.8,
+                    Math.sin(angle) * r
+                );
+                scene.add(b);
+                bubbles.push({
+                    mesh: b,
+                    angle,
+                    radius: r,
+                    speed: 0.7 + Math.random() * 0.8,
+                    wobble: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function buildCentralDrainage() {
+            // Central Drain Cover inside tank floor
+            const drainCoverGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.04, 24);
+            const drainMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+            const drainCover = new THREE.Mesh(drainCoverGeo, drainMat);
+            drainCover.position.set(0, 0.3, 0);
+            scene.add(drainCover);
+
+            // Under-tank PVC Drainage Pipe extending outside to the left (-X)
+            const pvcMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35 });
+            const drainPipeGeo = new THREE.CylinderGeometry(0.075, 0.075, 4.3, 12);
+            drainPipeGeo.rotateZ(Math.PI / 2);
+            const drainPipe = new THREE.Mesh(drainPipeGeo, pvcMat);
+            drainPipe.position.set(-2.15, 0.28, 0);
+            scene.add(drainPipe);
+
+            // External Ball Valve
+            const valveBodyGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.22, 12);
+            valveBodyGeo.rotateZ(Math.PI / 2);
+            const valveBody = new THREE.Mesh(valveBodyGeo, new THREE.MeshStandardMaterial({ color: 0x475569 }));
+            valveBody.position.set(-3.55, 0.28, 0);
+            scene.add(valveBody);
+
+            // Red Ball Valve Handle (rotates when draining)
+            valveHandle = new THREE.Mesh(
+                new THREE.BoxGeometry(0.22, 0.04, 0.06),
+                new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+            );
+            valveHandle.position.set(-3.55, 0.42, 0);
+            valveHandle.rotation.y = Math.PI / 2; // Closed position
+            scene.add(valveHandle);
+
+            // Sludge Collection Bucket
+            const bucketGeo = new THREE.CylinderGeometry(0.36, 0.28, 0.55, 24, 1, true);
+            const bucketMat = new THREE.MeshStandardMaterial({ color: 0x334155, side: THREE.DoubleSide, roughness: 0.6 });
+            const bucket = new THREE.Mesh(bucketGeo, bucketMat);
+            bucket.position.set(-4.35, 0.16 + 0.275, 0);
+            scene.add(bucket);
+
+            const bucketBottom = new THREE.Mesh(
+                new THREE.CircleGeometry(0.28, 24),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b })
+            );
+            bucketBottom.rotation.x = -Math.PI / 2;
+            bucketBottom.position.set(-4.35, 0.18, 0);
+            scene.add(bucketBottom);
+        }
+
+        function buildImhoffCone() {
+            const group = new THREE.Group();
+            group.position.set(3.5, 0.16, -1.8);
+
+            // Wooden/Metal Stand Base
+            const base = new THREE.Mesh(
+                new THREE.BoxGeometry(0.7, 0.08, 0.7),
+                new THREE.MeshStandardMaterial({ color: 0x475569 })
+            );
+            base.position.y = 0.04;
+            group.add(base);
+
+            // Vertical Stand Posts
+            const postGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.1, 8);
+            const postMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6 });
+            const post1 = new THREE.Mesh(postGeo, postMat);
+            post1.position.set(-0.22, 0.58, 0);
+            group.add(post1);
+
+            const post2 = new THREE.Mesh(postGeo, postMat);
+            post2.position.set(0.22, 0.58, 0);
+            group.add(post2);
+
+            // Top Holder Ring
+            const holder = new THREE.Mesh(
+                new THREE.TorusGeometry(0.22, 0.025, 8, 24),
+                postMat
+            );
+            holder.rotation.x = Math.PI / 2;
+            holder.position.y = 1.05;
+            group.add(holder);
+
+            // Transparent Inverted Imhoff Cone
+            const coneGeo = new THREE.ConeGeometry(0.22, 0.95, 24, 1, true);
+            coneGeo.rotateX(Math.PI); // Point down
+            const coneMat = new THREE.MeshPhysicalMaterial({
+                color: 0xe0f2fe,
+                transparent: true,
+                opacity: 0.35,
+                roughness: 0.1,
+                side: THREE.DoubleSide
+            });
+            const cone = new THREE.Mesh(coneGeo, coneMat);
+            cone.position.y = 0.68;
+            group.add(cone);
+
+            // Settled Brown Biofloc at the bottom tip of the cone
+            const flocGeo = new THREE.ConeGeometry(0.08, 0.32, 16);
+            flocGeo.rotateX(Math.PI);
+            const flocMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+            imhoffFlocMesh = new THREE.Mesh(flocGeo, flocMat);
+            imhoffFlocMesh.position.y = 0.36;
+            group.add(imhoffFlocMesh);
+
+            scene.add(group);
+        }
+
+        function buildFeedAndSludgePools() {
+            // Feed Pellets Pool
+            const pelletGeo = new THREE.SphereGeometry(0.035, 6, 6);
+            const pelletMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+            for (let i = 0; i < 30; i++) {
+                const p = new THREE.Mesh(pelletGeo, pelletMat);
+                p.visible = false;
+                scene.add(p);
+                feedPellets.push({ mesh: p, vy: 0, active: false });
+            }
+
+            // Sludge Particles Pool
+            const sludgeGeo = new THREE.SphereGeometry(0.045, 6, 6);
+            const sludgeMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
+            for (let i = 0; i < 35; i++) {
+                const s = new THREE.Mesh(sludgeGeo, sludgeMat);
+                s.visible = false;
+                scene.add(s);
+                sludgeParticles.push({ mesh: s, vx: 0, vy: 0, active: false });
+            }
+        }
+
+        // ==========================================
+        // 5. INTERACTIVE CONTROLS & UI LOGIC
+        // ==========================================
+        function showToast(msg) {
+            const toast = document.getElementById('toast-msg');
+            document.getElementById('toast-text').innerText = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2600);
+        }
+
+        function toggleDrawer() {
+            state.drawerOpen = !state.drawerOpen;
+            const body = document.getElementById('drawer-body');
+            const chevron = document.getElementById('drawer-chevron');
+            const text = document.getElementById('drawer-toggle-text');
+
+            if (state.drawerOpen) {
+                body.classList.remove('hidden');
+                chevron.style.transform = 'rotate(0deg)';
+                text.innerText = 'Hide';
+            } else {
+                body.classList.add('hidden');
+                chevron.style.transform = 'rotate(180deg)';
+                text.innerText = 'Show';
+            }
+        }
+
+        function toggleLanguage() {
+            state.language = state.language === 'hinglish' ? 'english' : 'hinglish';
+            document.getElementById('lang-label').innerText = state.language === 'hinglish' ? 'Hinglish' : 'English';
+            if (state.activeComponent) {
+                renderInfoCard(state.activeComponent);
+            }
+            showToast(state.language === 'hinglish' ? 'Language: Hinglish' : 'Language: English');
+        }
+
+        function focusComponent(key) {
+            const data = componentData[key];
+            if (!data) return;
+            state.activeComponent = key;
+
+            // Auto-enable X-Ray if user clicks Fish or Biofloc so they can see clearly
+            if ((key === 'fish' || key === 'biofloc') && !state.xrayMode) {
+                toggleXRay(true);
+            }
+
+            // Start smooth camera transition
+            cameraTransition.targetPos.copy(data.camPos);
+            cameraTransition.targetLookAt.copy(data.lookAt);
+            cameraTransition.active = true;
+
+            renderInfoCard(key);
+        }
+
+        function renderInfoCard(key) {
+            const data = componentData[key];
+            const langData = data[state.language];
+            const card = document.getElementById('info-card');
+
+            document.getElementById('info-icon').innerHTML = `<i class="fa-solid ${data.icon}"></i>`;
+            document.getElementById('info-title').innerText = langData.title;
+            document.getElementById('info-desc').innerText = langData.desc;
+            document.getElementById('info-tip').innerText = langData.tip;
+
+            card.classList.remove('hidden');
+        }
+
+        function closeInfoCard() {
+            document.getElementById('info-card').classList.add('hidden');
+            state.activeComponent = null;
+        }
+
+        function toggleBlower() {
+            state.blowerOn = !state.blowerOn;
+            const btn = document.getElementById('btn-blower');
+            const icon = document.getElementById('icon-blower');
+            const txt = document.getElementById('txt-blower');
+
+            if (state.blowerOn) {
+                btn.className = 'bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-md';
+                icon.classList.add('fa-spin');
+                txt.innerText = 'Blower: ON';
+                showToast('Air Blower ON: Oxygenation & Circulation Active');
+            } else {
+                btn.className = 'bg-slate-700 hover:bg-slate-600 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-red-300 flex items-center justify-center gap-1.5 shadow-md border border-red-500/40';
+                icon.classList.remove('fa-spin');
+                txt.innerText = 'Blower: OFF';
+                showToast('Warning: Air Blower OFF! DO will drop.');
+            }
+        }
+
+        function toggleXRay(forceOn = null) {
+            state.xrayMode = forceOn !== null ? forceOn : !state.xrayMode;
+            const btn = document.getElementById('btn-xray');
+            const txt = document.getElementById('txt-xray');
+
+            if (state.xrayMode) {
+                btn.className = 'bg-cyan-500 hover:bg-cyan-400 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-slate-950 flex items-center justify-center gap-1.5 shadow-md';
+                txt.innerText = 'X-Ray: ON';
+            } else {
+                btn.className = 'bg-blue-600 hover:bg-blue-500 active:scale-95 transition rounded-xl py-2 px-2.5 text-xs font-semibold text-white flex items-center justify-center gap-1.5 shadow-md';
+                txt.innerText = 'X-Ray: OFF';
+            }
+        }
+
+        function toggleAutoRotate() {
+            state.autoRotate = !state.autoRotate;
+            controls.autoRotate = state.autoRotate;
+            controls.autoRotateSpeed = 1.6;
+            const btn = document.getElementById('btn-rotate');
+            if (state.autoRotate) {
+                btn.classList.add('bg-teal-600', 'text-white');
+                btn.classList.remove('bg-slate-700', 'text-slate-200');
+            } else {
+                btn.classList.remove('bg-teal-600', 'text-white');
+                btn.classList.add('bg-slate-700', 'text-slate-200');
+            }
+        }
+
+        function resetCamera() {
+            cameraTransition.targetPos.set(7.5, 5.2, 7.8);
+            cameraTransition.targetLookAt.set(0, 1.1, 0);
+            cameraTransition.active = true;
+            closeInfoCard();
+        }
+
+        function addFeedAndMolasses() {
+            state.feedingActive = true;
+            // Spawn falling feed pellets over the tank
+            feedPellets.forEach(p => {
+                const r = Math.random() * 2.0;
+                const theta = Math.random() * Math.PI * 2;
+                p.mesh.position.set(Math.cos(theta) * r, 2.7 + Math.random() * 0.8, Math.sin(theta) * r);
+                p.vy = -0.8 - Math.random() * 0.6;
+                p.active = true;
+                p.mesh.visible = true;
+            });
+
+            // Boost biofloc & lower ammonia
+            state.ammonia = Math.max(0.01, state.ammonia - 0.04);
+            state.flocVolume = Math.min(35, state.flocVolume + 2);
+            showToast('Feed & Molasses (C:N) Added! Biofloc converting Ammonia.');
+
+            clearTimeout(window.feedTimer);
+            window.feedTimer = setTimeout(() => {
+                state.feedingActive = false;
+            }, 4000);
+        }
+
+        function triggerSludgeDrain() {
+            if (state.drainingSludge) return;
+            state.drainingSludge = true;
+            showToast('Ball Valve Opened: Flushing settled sludge...');
+
+            // Activate sludge particles streaming from pipe end into bucket
+            sludgeParticles.forEach((s, idx) => {
+                s.mesh.position.set(-4.25, 0.28, (Math.random() - 0.5) * 0.06);
+                s.vx = -0.35 - Math.random() * 0.25;
+                s.vy = -0.15 - Math.random() * 0.3;
+                s.active = true;
+                s.mesh.visible = true;
+            });
+
+            state.flocVolume = Math.max(18, state.flocVolume - 3);
+            state.ammonia = Math.max(0.01, state.ammonia - 0.02);
+
+            setTimeout(() => {
+                state.drainingSludge = false;
+                sludgeParticles.forEach(s => {
+                    s.active = false;
+                    s.mesh.visible = false;
+                });
+                showToast('Sludge Drain Complete. Valve Closed.');
+            }, 3500);
+        }
+
+        // ==========================================
+        // 6. MAIN ANIMATION & SIMULATION LOOP
+        // ==========================================
+        function updateTelemetry(dt) {
+            if (state.blowerOn) {
+                state.doLevel = Math.min(6.8, state.doLevel + dt * 0.35);
+                state.ammonia = Math.max(0.02, state.ammonia - dt * 0.01);
+            } else {
+                state.doLevel = Math.max(2.1, state.doLevel - dt * 0.45);
+                state.ammonia = Math.min(0.45, state.ammonia + dt * 0.03);
+            }
+
+            // Update HUD DOM
+            const doEl = document.getElementById('val-do');
+            const nh3El = document.getElementById('val-nh3');
+            const flocEl = document.getElementById('val-floc');
+            const doCard = document.getElementById('card-do');
+            const warnBadge = document.getElementById('do-warning-badge');
+
+            doEl.innerText = state.doLevel.toFixed(1);
+            nh3El.innerText = state.ammonia.toFixed(2);
+            flocEl.innerText = Math.round(state.flocVolume);
+
+            // Low DO Warning visual cue
+            if (state.doLevel < 4.5) {
+                doEl.className = 'text-xs sm:text-sm font-bold text-red-400';
+                doCard.classList.add('warning-pulse', 'border-red-500');
+                warnBadge.classList.remove('hidden');
+            } else {
+                doEl.className = 'text-xs sm:text-sm font-bold text-cyan-300';
+                doCard.classList.remove('warning-pulse', 'border-red-500');
+                warnBadge.classList.add('hidden');
+            }
+
+            // Scale Imhoff cone settled floc slightly based on flocVolume
+            if (imhoffFlocMesh) {
+                const scale = 0.7 + (state.flocVolume / 35) * 0.6;
+                imhoffFlocMesh.scale.set(scale, scale, scale);
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. Smooth Tank Wall X-Ray Opacity Transition
+            const targetOpacity = state.xrayMode ? 0.16 : 0.94;
+            tankWallMat.opacity += (targetOpacity - tankWallMat.opacity) * 0.1;
+
+            // 2. Smooth Camera Transition
+            if (cameraTransition.active) {
+                camera.position.lerp(cameraTransition.targetPos, 0.06);
+                controls.target.lerp(cameraTransition.targetLookAt, 0.06);
+                if (camera.position.distanceTo(cameraTransition.targetPos) < 0.05) {
+                    cameraTransition.active = false;
+                }
+            }
+
+            // 3. Water Surface Ripples
+            const posAttr = waterSurfaceMesh.geometry.attributes.position;
+            const rippleAmp = state.blowerOn ? 0.035 : 0.008;
+            for (let i = 0; i < posAttr.count; i++) {
+                const x = posAttr.getX(i);
+                const z = posAttr.getZ(i);
+                const dist = Math.sqrt(x * x + z * z);
+                const wave = Math.sin(dist * 3.5 - elapsed * 4.5) * rippleAmp;
+                posAttr.setY(i, wave);
+            }
+            posAttr.needsUpdate = true;
+
+            // 4. Biofloc Swirling Particles
+            const swirlSpeed = state.blowerOn ? 0.35 : 0.04;
+            bioflocPoints.rotation.y += dt * swirlSpeed;
+
+            // 5. Swimming Fishes
+            const fishSpeedMult = state.feedingActive ? 1.85 : (state.blowerOn ? 1.0 : 0.45);
+            fishes.forEach(f => {
+                f.angle += dt * f.speed * fishSpeedMult;
+                const x = Math.cos(f.angle) * f.radius;
+                const z = Math.sin(f.angle) * f.radius;
+                const targetY = state.feedingActive ? Math.min(2.05, f.baseY + 0.35) : f.baseY;
+                const y = targetY + Math.sin(elapsed * 2.2 + f.phase) * 0.06;
+
+                f.group.position.set(x, y, z);
+                // Face tangent direction of circular swim
+                f.group.rotation.y = -f.angle + Math.PI / 2;
+                // Tail fin wagging
+                f.tail.rotation.y = Math.sin(elapsed * 12 * fishSpeedMult + f.phase) * 0.45;
+            });
+
+            // 6. Air Blower Vibration & Rising Bubbles
+            if (state.blowerOn) {
+                blowerGroup.position.x = 3.8 + (Math.random() - 0.5) * 0.012;
+                blowerGroup.position.z = 1.1 + (Math.random() - 0.5) * 0.012;
+
+                bubbles.forEach(b => {
+                    b.mesh.visible = true;
+                    b.mesh.position.y += dt * b.speed;
+                    b.mesh.position.x = Math.cos(b.angle) * b.radius + Math.sin(elapsed * 5 + b.wobble) * 0.04;
+                    if (b.mesh.position.y > waterSurfaceBaseY) {
+                        b.mesh.position.y = 0.38;
+                    }
+                });
+            } else {
+                bubbles.forEach(b => {
+                    if (b.mesh.position.y < waterSurfaceBaseY) {
+                        b.mesh.position.y += dt * 1.2;
+                    } else {
+                        b.mesh.visible = false;
+                    }
+                });
+            }
+
+            // 7. Falling Feed Pellets
+            feedPellets.forEach(p => {
+                if (!p.active) return;
+                p.mesh.position.y += p.vy * dt;
+                if (p.mesh.position.y < waterSurfaceBaseY) {
+                    p.vy = -0.22; // Slower sinking inside water
+                }
+                if (p.mesh.position.y < 0.7) {
+                    p.active = false;
+                    p.mesh.visible = false;
+                }
+            });
+
+            // 8. Sludge Valve & Flushing Particles
+            const targetValveRot = state.drainingSludge ? 0 : Math.PI / 2;
+            valveHandle.rotation.y += (targetValveRot - valveHandle.rotation.y) * 0.15;
+
+            if (state.drainingSludge) {
+                sludgeParticles.forEach(s => {
+                    if (!s.active) return;
+                    s.mesh.position.x += s.vx * dt;
+                    s.mesh.position.y += s.vy * dt;
+                    s.vy -= 1.8 * dt; // gravity
+                    if (s.mesh.position.y < 0.22) {
+                        // Respawn at pipe exit
+                        s.mesh.position.set(-4.22, 0.28, (Math.random() - 0.5) * 0.05);
+                        s.vx = -0.28 - Math.random() * 0.2;
+                        s.vy = -0.1 - Math.random() * 0.2;
+                    }
+                });
+            }
+
+            // 9. Update Live Parameters
+            updateTelemetry(dt);
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Start everything once the window loads
+        window.onload = function () {
+            initScene();
+            animate();
+        };
+    </script>
+</body>
+</html>
+```
